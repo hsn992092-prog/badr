@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مولّد الاختبارات الإلكترونية (نسخة محسنة)</title>
+    <style>
+        :root {
+            --primary-color: #4285F4; --secondary-color: #34A853; --danger-color: #EA4335;
+            --light-gray: #f8f9fa; --dark-gray: #5f6368; --border-color: #dadce0;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--light-gray);
+            color: #202124; margin: 0; padding: 20px; display: flex; justify-content: center;
+            align-items: center; min-height: 100vh;
+        }
+        .container {
+            width: 100%; max-width: 800px; background-color: white; border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24); overflow: hidden;
+        }
+        header { background-color: var(--primary-color); color: white; padding: 20px; text-align: center; }
+        header h1 { margin: 0; font-size: 24px; }
+        main { padding: 25px; }
+        #upload-section { text-align: center; border: 2px dashed var(--border-color); padding: 40px; border-radius: 8px; }
+        #upload-section p { color: var(--dark-gray); margin-top: 0; }
+        #file-input { display: none; }
+        .custom-file-upload, button {
+            background-color: var(--primary-color); color: white; padding: 12px 25px;
+            border-radius: 5px; border: none; cursor: pointer; font-size: 16px;
+            font-weight: bold; transition: background-color 0.2s;
+        }
+        .custom-file-upload:hover, button:hover { background-color: #1a73e8; }
+        .question-block { margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid var(--border-color); }
+        .question-block:last-child { border-bottom: none; }
+        .question-block h3 { font-size: 18px; margin-bottom: 15px; }
+        .option { display: block; margin-bottom: 10px; padding: 10px; border-radius: 5px; border: 1px solid var(--border-color); cursor: pointer; }
+        .option.correct { background-color: #e6f4ea; border-color: var(--secondary-color); font-weight: bold; }
+        .option.incorrect { background-color: #fce8e6; border-color: var(--danger-color); }
+        .option input { margin-left: 10px; }
+        #result-container { text-align: center; padding: 30px; font-size: 22px; font-weight: bold; }
+        #result-container.success { color: var(--secondary-color); }
+        #result-container.fail { color: var(--danger-color); }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header><h1>مولّد الاختبارات الإلكترونية</h1></header>
+        <main>
+            <div id="upload-section"><p>قم باختيار ملف الأسئلة (.txt) من جهازك لبدء الاختبار</p>
+                <input type="file" id="file-input" accept=".txt">
+                <label for="file-input" class="custom-file-upload">اختر ملف</label>
+            </div>
+            <div id="quiz-container"></div>
+            <button id="submit-btn" class="hidden">تصحيح الإجابات</button>
+            <div id="result-container"></div>
+        </main>
+    </div>
+<script>
+const fileInput = document.getElementById('file-input');
+const uploadSection = document.getElementById('upload-section');
+const quizContainer = document.getElementById('quiz-container');
+const submitBtn = document.getElementById('submit-btn');
+const resultContainer = document.getElementById('result-container');
+
+let questionsData = [];
+
+fileInput.addEventListener('change', handleFileSelect);
+
+function handleFileSelect(event) {
+    console.log("1. تم اختيار ملف."); // رسالة تتبع
+    const file = event.target.files[0];
+    if (!file) {
+        console.error("لم يتم اختيار أي ملف.");
+        return;
+    }
+    
+    if (!file.name.endsWith('.txt')) {
+        alert("الرجاء اختيار ملف نصي (.txt) فقط.");
+        console.warn("تم اختيار ملف بنوع غير صحيح: " + file.name);
+        return;
+    }
+
+    console.log("2. الملف المختار:", file.name);
+    const reader = new FileReader();
+    
+    reader.onload = function(e) {
+        console.log("3. اكتملت قراءة الملف بنجاح."); // رسالة تتبع
+        const text = e.target.result;
+        try {
+            questionsData = parseQuizText(text);
+            if (questionsData.length > 0) {
+                console.log("4. تم تحليل الأسئلة بنجاح. عدد الأسئلة:", questionsData.length);
+                buildQuizUI(questionsData);
+                uploadSection.classList.add('hidden');
+                submitBtn.classList.remove('hidden');
+            } else {
+                alert("لم يتم العثور على أسئلة بالتنسيق الصحيح في الملف.");
+                console.error("الملف فارغ أو لا يتبع التنسيق المطلوب.");
+            }
+        } catch (error) {
+            alert("حدث خطأ أثناء تحليل الملف. تأكد من أن التنسيق صحيح.
+الخطأ: " + error.message);
+            console.error("خطأ في دالة التحليل:", error);
+        }
+    };
+
+    reader.onerror = function() {
+        alert("حدث خطأ أثناء محاولة قراءة الملف.");
+        console.error("FileReader حدث خطأ في:", reader.error);
+    };
+
+    reader.readAsText(file, 'UTF-8'); // تحديد الترميز UTF-8 لدعم العربية
+}
+
+function parseQuizText(text) {
+    console.log("--- بدء تحليل النص ---");
+    const parsedQuestions = [];
+    const questionBlocks = text.trim().split(/
+\s*
+/);
+
+    questionBlocks.forEach((block, index) => {
+        if (block.trim() === '') return;
+
+        const lines = block.trim().split('
+');
+        const questionLine = lines.find(line => line.toUpperCase().startsWith('Q:'));
+        const answerLine = lines.find(line => line.toUpperCase().startsWith('A:'));
+        const optionLines = lines.filter(line => line.toUpperCase().startsWith('O:'));
+
+        if (!questionLine || !answerLine || optionLines.length === 0) {
+            throw new Error(`خطأ في تنسيق السؤال رقم ${index + 1}. يجب أن يحتوي على 'Q:', 'O:', و 'A:'.`);
+        }
+        const questionText = questionLine.substring(2).trim();
+        const correctAnswerIndex = parseInt(answerLine.substring(2).trim(), 10);
+        const options = optionLines.map(line => line.substring(2).trim());
+
+        if (isNaN(correctAnswerIndex) || correctAnswerIndex < 0 || correctAnswerIndex >= options.length) {
+            throw new Error(`رقم الإجابة الصحيحة غير صالح في السؤال رقم ${index + 1}.`);
+        }
+        parsedQuestions.push({ question: questionText, options: options, answer: correctAnswerIndex });
+    });
+    console.log("--- انتهاء تحليل النص ---");
+    return parsedQuestions;
+}
+
+function buildQuizUI(questions) {
+    quizContainer.innerHTML = '';
+    questions.forEach((q, qIndex) => {
+        const questionBlock = document.createElement('div');
+        questionBlock.className = 'question-block';
+        const questionTitle = document.createElement('h3');
+        questionTitle.textContent = `${qIndex + 1}. ${q.question}`;
+        questionBlock.appendChild(questionTitle);
+        q.options.forEach((option, oIndex) => {
+            const label = document.createElement('label');
+            label.className = 'option';
+            const radioInput = document.createElement('input');
+            radioInput.type = 'radio';
+            radioInput.name = `question-${qIndex}`;
+            radioInput.value = oIndex;
+            label.appendChild(document.createTextNode(option));
+            label.appendChild(radioInput);
+            questionBlock.appendChild(label);
+        });
+        quizContainer.appendChild(questionBlock);
+    });
+}
+
+submitBtn.addEventListener('click', handleSubmit);
+
+function handleSubmit() {
+    let score = 0;
+    const allQuestionBlocks = quizContainer.querySelectorAll('.question-block');
+    allQuestionBlocks.forEach((block, qIndex) => {
+        const selectedRadio = block.querySelector(`input[name="question-${qIndex}"]:checked`);
+        const optionsLabels = block.querySelectorAll('.option');
+        const correctAnswer = questionsData[qIndex].answer;
+        if (selectedRadio) {
+            const userAnswer = parseInt(selectedRadio.value, 10);
+            if (userAnswer === correctAnswer) {
+                score++;
+                optionsLabels[userAnswer].classList.add('correct');
+            } else {
+                optionsLabels[userAnswer].classList.add('incorrect');
+                optionsLabels[correctAnswer].classList.add('correct');
+            }
+        } else {
+             optionsLabels[correctAnswer].classList.add('correct');
+        }
+        block.querySelectorAll('input[type="radio"]').forEach(radio => radio.disabled = true);
+    });
+    displayResult(score, questionsData.length);
+    submitBtn.classList.add('hidden');
+}
+
+function displayResult(score, total) {
+    const percentage = (score / total) * 100;
+    resultContainer.innerHTML = `نتيجتك هي: ${score} من ${total}`;
+    resultContainer.className = percentage >= 50 ? 'success' : 'fail';
+    resultContainer.scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+</body>
+</html>
